@@ -22,7 +22,7 @@ Clext 只显示菜单栏图标，不占用 Dock。没有截图编辑器、账户
 2. 解压并将 `Clext.app` 移到“应用程序”目录。
 3. 打开应用。首次截图时，按系统提示允许“屏幕录制”权限。
 
-当前版本使用本地签名。如果 macOS 阻止首次打开，右键点击应用并选择“打开”。
+当前版本使用本地签名。正式发布在本机固定使用 `Clext Local Code Signing` 证书，后续构建保持同一权限身份。首次打开如果 macOS 提示，右键点击应用并选择“打开”。
 
 ## 更新
 
@@ -54,6 +54,11 @@ Clext 只显示菜单栏图标，不占用 Dock。没有截图编辑器、账户
 
 # 清理全部构建缓存和构建产物
 ./Scripts/build-app.sh clean
+
+# 指定其他代码签名身份
+CLEXT_CODESIGN_IDENTITY="你的证书名称" ./Scripts/build-app.sh
 ```
+
+构建脚本优先使用 `Clext Local Code Signing`。将 `CLEXT_CODESIGN_IDENTITY` 设为 `-` 可显式使用 ad hoc 签名。
 
 源代码位于 `Sources/Clext`，使用 AppKit、Carbon 和 ScreenCaptureKit。
