@@ -15,7 +15,8 @@ let package = Package(
                 .linkedFramework("ScreenCaptureKit"),
                 .linkedFramework("ServiceManagement")
             ]
-        )
+        ),
+        .testTarget(name: "ClextTests", dependencies: ["Clext"])
     ],
     swiftLanguageModes: [.v5]
 )

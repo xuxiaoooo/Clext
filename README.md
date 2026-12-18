@@ -1,64 +1,58 @@
 # Clext
 
-一个极致轻量的 macOS 菜单栏工具：清除文本格式、记录纯文本，以及区域截图并复制 PNG。
+轻量的 macOS 菜单栏工具，能清除剪贴板里的文字格式、记录纯文本笔记，也能截取屏幕选区。应用只显示在菜单栏，不占用程序坞，没有第三方运行时依赖。
 
-[下载最新版](https://github.com/xuxiaoooo/Clext/releases/latest)
+[下载安装包](https://github.com/xuxiaoooo/Clext/releases/latest/download/Clext.dmg) · [所有版本和校验文件](https://github.com/xuxiaoooo/Clext/releases)
 
-## 功能
+## 安装与更新
 
-- **清除格式**：立即将当前剪贴板中的富文本转换为纯文本。
-- **自动清除格式**：复制富文本后自动清理；关闭时停止全部剪贴板轮询。
-- **纯文本记事本**：粘贴时始终去除格式，内容自动保存到本机。
-- **区域截图**：按 `Control + Command + A`，拖选区域，松开后复制 PNG。
-- **轻量退出**：`Command + W` 关闭当前窗口；两秒内再次按 `Command + Q` 退出。
+支持搭载 Apple 芯片的 Mac，要求 macOS 14 或更高版本。
 
-Clext 只显示菜单栏图标，不占用 Dock。没有截图编辑器、账户体系、分析统计或第三方依赖。
+1. 打开 `Clext.dmg`，将 `Clext.app` 拖到旁边的“应用程序”文件夹。
+2. 推出磁盘映像，从“应用程序”打开 Clext。点击菜单栏的文档图标。
+3. 首次截图时，按系统提示允许屏幕录制。如果系统要求重启应用，选择“退出并重新打开”。剪贴板访问可按需授权。
 
-## 安装
+此版本使用本地证书签名，未经 Apple 公证。macOS 可能阻止首次打开。请确认下载来源和 SHA-256 校验值后，再决定是否在“系统设置 → 隐私与安全性”中允许打开。
 
-要求：macOS 14 或更高版本，Apple Silicon Mac。
+在“设置… → 检查更新…”中查看 GitHub 上的最新正式版。更新时先退出 Clext，再用新版本替换旧应用。笔记和偏好设置会保留。
 
-1. 从 [GitHub Releases](https://github.com/xuxiaoooo/Clext/releases/latest) 下载 `Clext.zip`。
-2. 解压并将 `Clext.app` 移到“应用程序”目录。
-3. 打开应用。首次截图时，按系统提示允许“屏幕录制”权限。
+## 使用
 
-当前版本使用本地签名。正式发布在本机固定使用 `Clext Local Code Signing` 证书，后续构建保持同一权限身份。首次打开如果 macOS 提示，右键点击应用并选择“打开”。
+| 操作 | 用法 |
+| --- | --- |
+| 清除格式 | 把当前剪贴板中的富文本转成纯文本。已是纯文本时不重复写入。 |
+| 自动清除 | 开启后处理新复制的富文本。关闭或显示器休眠时停止轮询。 |
+| 纯文本笔记 | 打开面板即可输入或粘贴。暂停输入后自动保存，按 ⌘Z 可撤销。 |
+| 区域截图 | 按 ⌃⌘A 或点击“区域截图”，拖选并松开即可复制 PNG。按 Esc 或右键取消。 |
+| 设置 | 按 ⌘, 管理登录项、查看权限或检查更新。 |
+| 关闭与退出 | 按 ⌘W 关闭当前面板或窗口，按 ⌘Q 退出 Clext。 |
 
-## 更新
+快捷键 ⌃⌘A 在系统全局生效，其他快捷键只在使用 Clext 时生效。macOS 26 及以上系统的清除按钮使用原生玻璃效果，旧系统和启用“减少透明度”的 Mac 使用实色背景。
 
-打开菜单栏图标，进入 `Settings… → 检查更新…`。Clext 会读取 GitHub 最新正式 Release；发现新版本后，可打开发布页下载。
+## 数据与隐私
 
-下载新版后，退出旧应用并替换 `Clext.app`。记事本和设置会保留。
+- 笔记保存在 `~/Library/Application Support/Clext/note.txt`。编辑后由后台串行队列原子写入，退出前等待最后一次保存完成。
+- 清除格式会跳过文件、图片、PDF、多项内容和标记为敏感或临时的剪贴板项。自动清除默认开启，可从面板关闭。
+- 截图只复制到剪贴板，不自动保存到磁盘。编码期间若又复制了其他内容，Clext 会保留新内容。
+- 不上传笔记、剪贴板或截图。只有手动检查更新时才会通过临时网络会话访问 GitHub。
 
-## 数据与缓存
+## 构建与测试
 
-- 记事本保存在 `~/Library/Application Support/Clext/note.txt`。
-- 自动清洗开关等少量设置保存在 macOS 用户默认设置中。
-- 截图只写入系统剪贴板，不自动保存文件。
-- 运行时不生成缓存，不上传笔记、剪贴板或截图。
-- 更新检查使用临时网络会话，不保存响应缓存。
-
-## 构建
-
-只需要 Swift 命令行工具，不需要完整 Xcode。
+使用包含 macOS 27 SDK 的 Swift 命令行工具。应用的最低运行版本仍为 macOS 14。
 
 ```bash
-# 构建 Release 应用，自动覆盖旧的 dist/Clext.app
-./Scripts/build-app.sh
+# 在独立剪贴板和临时目录中运行测试
+./Scripts/test.sh
 
-# 构建 Debug 应用
+# 构建本地应用
+./Scripts/build-app.sh
 ./Scripts/build-app.sh debug
 
-# 生成 Release 应用、ZIP 和 SHA-256
+# 生成并校验 DMG、ZIP 和对应的 SHA-256 文件
 ./Scripts/package-release.sh
 
-# 清理全部构建缓存和构建产物
+# 删除 .build 和 dist
 ./Scripts/build-app.sh clean
-
-# 指定其他代码签名身份
-CLEXT_CODESIGN_IDENTITY="你的证书名称" ./Scripts/build-app.sh
 ```
 
-构建脚本优先使用 `Clext Local Code Signing`。将 `CLEXT_CODESIGN_IDENTITY` 设为 `-` 可显式使用 ad hoc 签名。
-
-源代码位于 `Sources/Clext`，使用 AppKit、Carbon 和 ScreenCaptureKit。
+构建脚本优先使用 `Clext Local Code Signing` 证书。可通过环境变量 `CLEXT_CODESIGN_IDENTITY` 指定其他签名身份，设为 `-` 则使用临时签名。不同的签名身份可能导致系统重新请求权限。

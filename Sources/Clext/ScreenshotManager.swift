@@ -1,6 +1,8 @@
 import AppKit
 import CoreGraphics
 import ScreenCaptureKit
+import ImageIO
+import UniformTypeIdentifiers
 
 private final class ScreenshotPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -12,11 +14,24 @@ private final class SelectionView: NSView {
     var onCancel: () -> Void = {}
 
     private var startPoint: NSPoint?
-    private var selection = NSRect.zero
+    private let shades = (0..<4).map { _ in CALayer() }
+    private let outline = CALayer()
+    private var selection = NSRect.zero {
+        didSet { updateOverlay() }
+    }
 
     init(screen: NSScreen) {
         self.screen = screen
         super.init(frame: NSRect(origin: .zero, size: screen.frame.size))
+        wantsLayer = true
+        for shade in shades {
+            shade.backgroundColor = NSColor.black.withAlphaComponent(0.22).cgColor
+            layer?.addSublayer(shade)
+        }
+        outline.borderWidth = 1
+        outline.borderColor = NSColor.white.cgColor
+        layer?.addSublayer(outline)
+        updateOverlay()
     }
 
     required init?(coder: NSCoder) {
@@ -32,7 +47,6 @@ private final class SelectionView: NSView {
     override func mouseDown(with event: NSEvent) {
         startPoint = convert(event.locationInWindow, from: nil)
         selection = NSRect(origin: startPoint ?? .zero, size: .zero)
-        needsDisplay = true
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -44,7 +58,6 @@ private final class SelectionView: NSView {
             width: abs(currentPoint.x - startPoint.x),
             height: abs(currentPoint.y - startPoint.y)
         ).intersection(bounds)
-        needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -52,7 +65,6 @@ private final class SelectionView: NSView {
         guard selection.width >= 3, selection.height >= 3 else {
             startPoint = nil
             selection = .zero
-            needsDisplay = true
             return
         }
 
@@ -74,22 +86,21 @@ private final class SelectionView: NSView {
         }
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        let overlay = NSBezierPath()
-        overlay.append(NSBezierPath(rect: bounds))
-        if !selection.isEmpty {
-            overlay.append(NSBezierPath(rect: selection))
-        }
-        overlay.windingRule = .evenOdd
-        NSColor.black.withAlphaComponent(0.22).setFill()
-        overlay.fill()
+    override func rightMouseDown(with event: NSEvent) {
+        onCancel()
+    }
 
-        if !selection.isEmpty {
-            NSColor.white.withAlphaComponent(0.95).setStroke()
-            let border = NSBezierPath(rect: selection.insetBy(dx: 0.5, dy: 0.5))
-            border.lineWidth = 1
-            border.stroke()
-        }
+    // Move four solid layers instead of rasterizing a screen-sized path for each drag event.
+    private func updateOverlay() {
+        let r = selection.isEmpty ? .zero : selection
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shades[0].frame = CGRect(x: 0, y: 0, width: bounds.width, height: r.minY)
+        shades[1].frame = CGRect(x: 0, y: r.maxY, width: bounds.width, height: bounds.height - r.maxY)
+        shades[2].frame = CGRect(x: 0, y: r.minY, width: r.minX, height: r.height)
+        shades[3].frame = CGRect(x: r.maxX, y: r.minY, width: bounds.width - r.maxX, height: r.height)
+        outline.frame = r
+        CATransaction.commit()
     }
 }
 
@@ -104,7 +115,7 @@ final class ScreenshotManager {
         self.onMessage = onMessage
     }
 
-    func begin() {
+    func begin(returnTo application: NSRunningApplication?) {
         guard !isActive else { return }
         guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
             onMessage("请在系统设置中允许 Clext 屏幕录制")
@@ -115,9 +126,9 @@ final class ScreenshotManager {
         }
 
         isActive = true
-        previousApplication = NSWorkspace.shared.frontmostApplication
+        previousApplication = application
         NSApp.unhide(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
 
         for screen in NSScreen.screens {
             let panel = ScreenshotPanel(
@@ -141,67 +152,99 @@ final class ScreenshotManager {
                 self?.cancel()
             }
             panel.contentView = selectionView
+            panel.makeFirstResponder(selectionView)
             panel.orderFrontRegardless()
             panels.append(panel)
         }
 
-        panels.first?.makeKeyAndOrderFront(nil)
+        let activePanel = panels.first { $0.frame.contains(NSEvent.mouseLocation) } ?? panels.first
+        activePanel?.makeKeyAndOrderFront(nil)
         NSCursor.crosshair.set()
     }
 
     func cancel() {
+        guard !panels.isEmpty else { return }
         closePanels()
         isActive = false
         restorePreviousApplication()
     }
 
     private func capture(rect: NSRect, screen: NSScreen) {
+        guard !panels.isEmpty else { return }
         closePanels()
-        Task { @MainActor in
+        restorePreviousApplication()
+        let pasteboard = NSPasteboard.general
+        let changeCount = pasteboard.changeCount
+        Task {
+            defer { isActive = false }
             do {
-                try await Task.sleep(nanoseconds: 80_000_000)
+                // Let the window server remove our selection outline before the next frame.
+                try await Task.sleep(for: .milliseconds(32))
                 let image = try await captureImage(rect: rect, screen: screen)
-                let bitmap = NSBitmapImageRep(cgImage: image)
-                guard let png = bitmap.representation(using: .png, properties: [:]) else {
-                    throw ScreenshotError.pngEncodingFailed
+                let png = try await Task.detached(priority: .userInitiated) {
+                    try Self.encodePNG(image)
+                }.value
+                guard pasteboard.changeCount == changeCount else {
+                    onMessage("剪贴板已更新，未覆盖新内容")
+                    return
                 }
-                let pasteboard = NSPasteboard.general
                 pasteboard.clearContents()
-                pasteboard.setData(png, forType: .png)
-                onMessage("已复制 PNG")
+                onMessage(pasteboard.setData(png, forType: .png) ? "截图已复制" : "无法复制截图")
             } catch {
                 onMessage("截图失败，请重试")
             }
-            isActive = false
-            restorePreviousApplication()
         }
     }
 
-    private func captureImage(rect: NSRect, screen: NSScreen) async throws -> CGImage {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let screenNumber = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
-              let display = content.displays.first(where: { $0.displayID == CGDirectDisplayID(screenNumber.uint32Value) }) else {
-            throw ScreenshotError.displayNotFound
+    nonisolated static func encodePNG(_ image: CGImage) throws -> Data {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
+            throw ScreenshotError.pngEncodingFailed
         }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { throw ScreenshotError.pngEncodingFailed }
+        return data as Data
+    }
 
-        let filter = SCContentFilter(display: display, excludingWindows: [])
-        let configuration = SCStreamConfiguration()
-        configuration.showsCursor = false
-        let fullImage = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+    // AppKit uses a bottom-left origin. ScreenCaptureKit uses a top-left origin.
+    nonisolated static func sourceRect(_ rect: CGRect, on frame: CGRect) -> CGRect {
+        CGRect(x: rect.minX - frame.minX, y: frame.maxY - rect.maxY, width: rect.width, height: rect.height)
+            .integral.intersection(CGRect(origin: .zero, size: frame.size))
+    }
 
-        let scaleX = CGFloat(fullImage.width) / screen.frame.width
-        let scaleY = CGFloat(fullImage.height) / screen.frame.height
-        let cropRect = CGRect(
-            x: (rect.minX - screen.frame.minX) * scaleX,
-            y: (screen.frame.maxY - rect.maxY) * scaleY,
-            width: rect.width * scaleX,
-            height: rect.height * scaleY
-        ).integral.intersection(CGRect(x: 0, y: 0, width: fullImage.width, height: fullImage.height))
-
-        guard !cropRect.isEmpty, let croppedImage = fullImage.cropping(to: cropRect) else {
+    private func captureImage(rect: NSRect, screen: NSScreen) async throws -> CGImage {
+        let source = Self.sourceRect(rect, on: screen.frame)
+        guard !source.isEmpty,
+              let screenNumber = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
             throw ScreenshotError.invalidSelection
         }
-        return croppedImage
+        let displayID = CGDirectDisplayID(screenNumber.uint32Value)
+        let width = Int(source.width * screen.backingScaleFactor)
+        let height = Int(source.height * screen.backingScaleFactor)
+        if #available(macOS 26, *) {
+            let origin = CGDisplayBounds(displayID).origin
+            let region = source.offsetBy(dx: origin.x, dy: origin.y)
+            let config = SCScreenshotConfiguration()
+            config.showsCursor = false
+            config.width = width
+            config.height = height
+            config.dynamicRange = .sdr
+            let output = try await SCScreenshotManager.captureScreenshot(rect: region, configuration: config)
+            guard let image = output.sdrImage else { throw ScreenshotError.invalidSelection }
+            return image
+        }
+
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
+            throw ScreenshotError.displayNotFound
+        }
+        let filter = SCContentFilter(display: display, excludingWindows: [])
+        let config = SCStreamConfiguration()
+        config.showsCursor = false
+        config.sourceRect = source
+        config.width = width
+        config.height = height
+        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 
     private func closePanels() {
@@ -211,7 +254,7 @@ final class ScreenshotManager {
     }
 
     private func restorePreviousApplication() {
-        if let previousApplication, previousApplication.bundleIdentifier != Bundle.main.bundleIdentifier {
+        if NSApp.isActive, let previousApplication, previousApplication.bundleIdentifier != Bundle.main.bundleIdentifier {
             previousApplication.activate(options: [])
         }
         previousApplication = nil

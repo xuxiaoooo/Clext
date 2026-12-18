@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#90E4FF"/>
+      <stop offset=".52" stop-color="#51B6FF"/>
+      <stop offset="1" stop-color="#2988ED"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#D6EEFF"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="109" width="824" height="824" rx="188" fill="#162B58" opacity=".15"/>
+  <rect x="100" y="100" width="824" height="824" rx="188" fill="url(#sky)"/>
+  <rect x="104" y="104" width="816" height="816" rx="184" fill="none" stroke="#FFF" stroke-opacity=".25" stroke-width="8"/>
+  <rect x="263" y="222" width="460" height="600" rx="84" fill="#0A348F" opacity=".25"/>
+  <rect x="263" y="207" width="460" height="600" rx="84" fill="url(#paper)"/>
+  <path d="M365 350H620 M365 460H580 M365 570H461" stroke="#2787EF" stroke-width="46" stroke-linecap="round"/>
+  <g transform="translate(658 651) rotate(-45)">
+    <rect x="-181" y="-102" width="362" height="204" rx="62" fill="#1366BD"/>
+    <rect x="-150" y="-71" width="300" height="142" rx="34" fill="#86E9FF"/>
+    <path d="M-41-71V71H-116Q-150 71-150 37V-37Q-150-71-116-71Z" fill="#FFF"/>
+    <path d="M-41-71V71" stroke="#1366BD" stroke-width="26"/>
+  </g>
+</svg>

@@ -3,11 +3,17 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key>
-    <string>zh_CN</string>
+    <string>zh-Hans</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>zh-Hans</string>
+    </array>
     <key>CFBundleDisplayName</key>
     <string>Clext</string>
     <key>CFBundleExecutable</key>
     <string>Clext</string>
+    <key>CFBundleIconFile</key>
+    <string>Clext.icns</string>
     <key>CFBundleIdentifier</key>
     <string>com.clext.app</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -17,9 +23,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.2</string>
+    <string>1.1.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
